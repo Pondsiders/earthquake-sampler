@@ -35,7 +35,7 @@ At sample 11,374, about 55 seconds after the earthquake began, the model fell in
 
 On an Apple Silicon Mac, this script reproduces our original run token for token: all 4,919 tokens, with the same rank and odds for every one.
 
-That's a fact about one kind of machine. bf16 arithmetic rounds differently on different hardware, and different math libraries disagree in the last digit or two, so on a GPU or a CPU you'll probably get the same opening and then, at some point, a different word. From there it's a different story. Same earthquake, though.
+That's a fact about one kind of machine. We ran the same command on an NVIDIA RTX PRO 6000 Blackwell under Linux. The dice, the samples and the temperatures all matched, but bf16 arithmetic rounds differently on different hardware, and the model's odds came out a percent or two apart. That was enough to split the two runs at the second word. Both machines chose "The," and then the Mac's die landed on the model's 60th choice, "windows," while the GPU's landed on its 64th, "little." From there it's a different story. Same earthquake, though. (The GPU's story falls into a loop too, sooner, at sample 9,203.)
 
 ## The data
 
