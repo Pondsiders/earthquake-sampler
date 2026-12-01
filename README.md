@@ -24,7 +24,7 @@ That's the run on the site. `--start` and `--end` are sample numbers in the reco
 
 The text streams to your terminal as it's written. Each run gets a folder under `runs/` with:
 
-- `tokens.jsonl`: one line per token, with its sample, the ground motion, the temperature, its rank among the model's choices, its odds before and after temperature, and the text.
+- `tokens.jsonl`: one line per token, with its sample, the ground motion, the temperature, its rank among the model's choices and how many choices survived the cutoff, its odds before and after temperature, and the text.
 - `colophon.json`: the recipe, the software versions, and how the run ended.
 
 ## Why it stops where it does

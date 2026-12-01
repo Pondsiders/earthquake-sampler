@@ -101,8 +101,8 @@ def pick(logits: torch.Tensor, u: float, temperature: float) -> dict:
     make a ruler from 0 to 1, and the token wherever u lands is the pick.
 
     Returns:
-        The token's id, its rank (0 is the favorite), its odds after temperature,
-        and its honest odds.
+        The token's rank (0 is the favorite), how many candidates there were, its
+        odds after temperature, its honest odds, and its id.
     """
     scores = logits.float().cpu().double()
     honest = torch.softmax(scores, dim=-1)
@@ -118,6 +118,7 @@ def pick(logits: torch.Tensor, u: float, temperature: float) -> dict:
     token = int(order[rank])
     return {
         "rank": rank,
+        "candidates": int(torch.isfinite(scores).sum()),
         "p": float(p_sorted[rank]),
         "p_honest": float(honest[token]),
         "id": token,
