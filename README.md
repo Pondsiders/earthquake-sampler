@@ -12,6 +12,42 @@ Here, each sample of the recording becomes one token, and the ground's motion at
 
 Before the earthquake reaches the station, the model writes from a short opening paragraph, [`prompt.txt`](prompt.txt). Then the shaking arrives.
 
+## How the earthquake sets the temperature
+
+The recording is one channel of a broadband seismometer. Each sample is how fast the ground was moving east or west at that hundredth of a second, in the instrument's raw counts (about 628 million counts per meter per second). It's velocity, used as it is; nothing is integrated into displacement.
+
+For each sample:
+
+1. **Rest.** Subtract the median of the whole recording, so a sensor sitting still reads zero.
+2. **Level.** Take the size of the motion, ignoring direction, and put it on a log scale between two reference points: *quiet*, the biggest wiggle in the minute before the quake's origin time, and *loudest*, the biggest motion anywhere in the recording.
+
+   `level = log(max(|v|, quiet) / quiet) / log(loudest / quiet)`, clipped to 0..1
+
+   Anything no bigger than the jitter before the quake is 0. The hardest jolt is 1. The log is the point: from the jitter before the quake to the hardest jolt is about 53 dB, a factor of 470, and on a linear scale everything but the few biggest jolts would read as nothing.
+3. **Swing.** Put the direction back: `swing = sign(v) × level`, east positive. It runs from −1 to +1.
+4. **Temperature.** `T = T_REST × (T_MAX / T_REST) ** swing`, which with our constants is `3 ** swing`: 1/3 at the hardest westward jolt, 1 at rest, 3 at the hardest eastward. Equal steps of swing are equal ratios of temperature.
+
+## How a token is picked
+
+At each step the model gives its logits for the next token, and the sampler does four things with them:
+
+1. **Honest odds.** Softmax at T = 1. These are the model's own odds, and they're what surprise is measured against.
+2. **Min-p.** Drop every token whose honest odds are under 1% of the favorite's. This happens before temperature, on the honest odds.
+3. **Temperature.** Divide the survivors' logits by T and softmax again.
+4. **The draw.** Sort the survivors likeliest first and lay their odds end to end, a ruler from 0 to 1. The step's random number `u` lands somewhere on it, and that token is the pick.
+
+The random numbers are drawn up front from a fixed seed (`numpy.random.default_rng(1)`), one per token, so the earthquake is the only thing that changes from one run to the next. Because min-p comes first, heat can only reshuffle the words the model already thought plausible. It can't bring back a word that was cut. That's why the loop at the end holds: by then the model was so sure of each next word that nothing else survived the cut, and the shaking had nothing left to work with. In a longer run the loop held for 3,000 more tokens, through stretches as hot as T = 2.6.
+
+## What did the heat do?
+
+`counterfactual.py` replays a run along its own text, and at each step it picks twice with that step's own random number: once at the run's temperature, which has to reproduce the run, and once at T = 1. If the first column doesn't match the run exactly, the machine can't reproduce it and the second column means nothing; the script says so.
+
+```sh
+./counterfactual.py runs/<your run> 100 122
+```
+
+On the Mac it reproduced all 23 picks, and at room temperature, with the same dice, the model would not have written "somewhere beyond the edge of my awareness": *somewhere*, *beyond*, *edge*, *my* and *awareness* all come out differently. Each row assumes the real text up to that point, so the T = 1 column isn't an alternate sentence, just what would have changed first.
+
 ## Running it
 
 You need [uv](https://docs.astral.sh/uv/) and a machine that can hold a 7B model in bf16 (about 15 GB). The first run downloads the model from Hugging Face.
