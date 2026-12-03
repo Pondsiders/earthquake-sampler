@@ -14,7 +14,7 @@ Before the earthquake reaches the station, the model writes from a short opening
 
 ## How the earthquake sets the temperature
 
-The recording is one channel of a broadband seismometer. Each sample is how fast the ground was moving east or west at that hundredth of a second, in the instrument's raw counts (about 628 million counts per meter per second). It's velocity, used as it is; nothing is integrated into displacement.
+The recording is one channel of a broadband seismometer. Each sample is how fast the ground was moving east or west at that hundredth of a second, in the instrument's raw counts (about 628 million counts per meter per second).
 
 For each sample:
 
@@ -23,7 +23,7 @@ For each sample:
 
    `level = log(max(|v|, quiet) / quiet) / log(loudest / quiet)`, clipped to 0..1
 
-   Anything no bigger than the jitter before the quake is 0. The hardest jolt is 1. The log is the point: from the jitter before the quake to the hardest jolt is about 53 dB, a factor of 470, and on a linear scale everything but the few biggest jolts would read as nothing.
+   Anything no bigger than the jitter before the quake is 0. The hardest jolt is 1. From the jitter before the quake to the hardest jolt is about 53 dB, a factor of 470, and on a linear scale everything but the few biggest jolts would read as nothing.
 3. **Swing.** Put the direction back: `swing = sign(v) × level`, east positive. It runs from −1 to +1.
 4. **Temperature.** `T = T_REST × (T_MAX / T_REST) ** swing`, which with our constants is `3 ** swing`: 1/3 at the hardest westward jolt, 1 at rest, 3 at the hardest eastward. Equal steps of swing are equal ratios of temperature.
 
@@ -36,17 +36,7 @@ At each step the model gives its logits for the next token, and the sampler does
 3. **Temperature.** Divide the survivors' logits by T and softmax again.
 4. **The draw.** Sort the survivors likeliest first and lay their odds end to end, a ruler from 0 to 1. The step's random number `u` lands somewhere on it, and that token is the pick.
 
-The random numbers are drawn up front from a fixed seed (`numpy.random.default_rng(1)`), one per token, so the earthquake is the only thing that changes from one run to the next. Because min-p comes first, heat can only reshuffle the words the model already thought plausible. It can't bring back a word that was cut. That's why the loop at the end holds: by then the model was so sure of each next word that nothing else survived the cut, and the shaking had nothing left to work with. In a longer run the loop held for 3,000 more tokens, through stretches as hot as T = 2.6.
-
-## What did the heat do?
-
-`counterfactual.py` replays a run along its own text, and at each step it picks twice with that step's own random number: once at the run's temperature, which has to reproduce the run, and once at T = 1. If the first column doesn't match the run exactly, the machine can't reproduce it and the second column means nothing; the script says so.
-
-```sh
-./counterfactual.py runs/<your run> 100 122
-```
-
-On the Mac it reproduced all 23 picks, and at room temperature, with the same dice, the model would not have written "somewhere beyond the edge of my awareness": *somewhere*, *beyond*, *edge*, *my* and *awareness* all come out differently. Each row assumes the real text up to that point, so the T = 1 column isn't an alternate sentence, just what would have changed first.
+The random numbers are drawn up front from a fixed seed (`numpy.random.default_rng(1)`), one per token, so the earthquake is the only thing that changes from one run to the next. Because min-p comes first, heat can only reshuffle the words the model already thought plausible.
 
 ## Running it
 
@@ -56,22 +46,26 @@ You need [uv](https://docs.astral.sh/uv/) and a machine that can hold a 7B model
 ./sampler.py --start 6531 --end 11450
 ```
 
-That's the run on the site. `--start` and `--end` are sample numbers in the recording: 6531 is just after the shaking arrives, and the run stops before 11450. Everything else about the recipe is a constant at the top of [`sampler.py`](sampler.py): the seed, the temperature range, the model and its exact revision. If you want to change something, change it there.
+That's the run on the site. `--start` and `--end` are sample numbers in the recording: 6531 is just after the shaking arrives, and the run stops before 11450. We stopped there on purpose because the model falls into a loop it never gets out of. Everything else about the recipe is a constant at the top of [`sampler.py`](sampler.py): the seed, the temperature range, the model and its exact revision.
 
 The text streams to your terminal as it's written. Each run gets a folder under `runs/` with:
 
 - `tokens.jsonl`: one line per token, with its sample, the ground motion, the temperature, its rank among the model's choices and how many choices survived the cutoff, its odds before and after temperature, and the text.
 - `colophon.json`: the recipe, the software versions, and how the run ended.
 
-## Why it stops where it does
+## What did the shaking change?
 
-At sample 11,374, about 55 seconds after the earthquake began, the model fell into a loop, two lines of dialogue repeated forever, and it never got out. We let it go around four times and then stopped reading the recording. It ends mid-sentence because that's where we stopped it, not where it finished.
+`counterfactual.py` answers one question about any stretch of a run: would these words have been different if the ground had been still? It replays the run, and at each token it rolls that token's own random number twice, once at the temperature the earthquake set and once at T = 1. Where the two disagree, the earthquake chose the word.
+
+```sh
+./counterfactual.py runs/<your run> 100 122
+```
+
+It checks itself. The first roll has to reproduce the run exactly, and if your machine can't do that, it says so, and the second column means nothing.
 
 ## Reproducing it
 
-On an Apple Silicon Mac, this script reproduces our original run token for token: all 4,919 tokens, with the same rank and odds for every one.
-
-That's a fact about one kind of machine. We ran the same command on an NVIDIA RTX PRO 6000 Blackwell under Linux. The dice, the samples and the temperatures all matched, but bf16 arithmetic rounds differently on different hardware, and the model's odds came out a percent or two apart. That was enough to split the two runs at the second word. Both machines chose "The," and then the Mac's die landed on the model's 60th choice, "windows," while the GPU's landed on its 64th, "little." From there it's a different story. Same earthquake, though. (The GPU's story falls into a loop too, sooner, at sample 9,203.)
+On the Mac it was made on, this reproduces the page token for token. Elsewhere, bf16 rounds a little differently and the story drifts. On an NVIDIA RTX PRO 6000 it split at the second word: "windows" on the Mac, "little" on the GPU. Same earthquake, different story.
 
 ## The data
 
